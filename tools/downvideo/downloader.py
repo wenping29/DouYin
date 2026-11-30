@@ -39,6 +39,70 @@ PLATFORM_DIR = {
     "未知": "其他",
 }
 
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+# 抖音网页版点开视频时是「列表页 + ?modal_id=视频ID」的形态，
+# yt-dlp 的 Douyin 提取器只认 /video/{id}，必须转换，否则报 Unsupported URL。
+_DOUYIN_MODAL_RE = re.compile(r"[?&]modal_id=(\d+)")
+# 需要先跟随重定向拿到真实地址的短链域名
+_SHORT_LINK_HOSTS = ("v.douyin.com", "b23.tv", "bili2233.cn")
+
+
+def normalize_url(url):
+    """把 URL 规范化成 yt-dlp 能识别的形态（纯本地字符串处理，不发网络请求）。
+
+    - douyin.com 任意页面带 ?modal_id=123 -> https://www.douyin.com/video/123
+    """
+    u = (url or "").strip()
+    if not u:
+        return u
+    if "douyin.com" in u:
+        m = _DOUYIN_MODAL_RE.search(u)
+        if m:
+            return f"https://www.douyin.com/video/{m.group(1)}"
+    return u
+
+
+def resolve_short_link(url, log_cb=None, timeout=15):
+    """短链（v.douyin.com / b23.tv）跟随重定向，返回最终地址。
+
+    失败时原样返回，交由 yt-dlp 自行处理，不阻断下载。
+    """
+    log = log_cb or (lambda s: None)
+    host = ""
+    try:
+        from urllib.parse import urlparse
+        host = (urlparse(url).hostname or "").lower()
+    except Exception:
+        return url
+    if host not in _SHORT_LINK_HOSTS:
+        return url
+
+    try:
+        import requests
+        resp = requests.get(url, headers={"User-Agent": UA},
+                            timeout=timeout, allow_redirects=True, stream=True)
+        final = resp.url or url
+        resp.close()
+        log(f"[解析] 短链 -> {final}\n")
+        return final
+    except Exception as exc:
+        log(f"[提示] 短链解析失败（{exc}），按原链接尝试\n")
+        return url
+
+
+def prepare_url(url, log_cb=None):
+    """下载前处理：先解开短链，再做规范化，并在转换时写日志。"""
+    log = log_cb or (lambda s: None)
+    original = url
+    url = resolve_short_link(url, log_cb)
+    norm = normalize_url(url)
+    if norm != original:
+        log(f"[规范化] {original} -> {norm}\n")
+    return norm
+
+
 
 def detect_platform(url):
     """根据 URL 判断平台，返回 'B站' / '抖音' / '未知'。"""
@@ -115,7 +179,7 @@ def build_command(url, platform, quality, cookie_mode, cookie_browser,
     if ffmpeg_path:
         cmd += ["--ffmpeg-location", ffmpeg_path]
     cmd += build_cookie_args(cookie_mode, cookie_browser, cookie_file)
-    cmd.append(url)
+    cmd.append(normalize_url(url))
     return cmd
 
 
@@ -145,6 +209,38 @@ def parse_progress_line(line):
         "downloaded": done,
         "total": size,
     }
+
+
+# yt-dlp 原始报错 -> 用户能看懂的中文指引
+_ERROR_HINTS = (
+    ("Fresh cookies",
+     "抖音需要浏览器 cookies（不一定要登录）。请把「Cookies」选成"
+     "「从浏览器导入」并选中你平时刷抖音的浏览器；若该方式报错，"
+     "改用浏览器扩展导出 cookies.txt 后选「cookie 文件」。"),
+    ("Could not copy Chrome cookie database",
+     "读取浏览器 cookie 数据库失败：请先完全退出该浏览器"
+     "（任务栏也退掉）再重试。"),
+    ("Failed to decrypt with DPAPI",
+     "新版 Chrome 加密无法直接读取。请用浏览器扩展（如 Get cookies.txt "
+     "LOCALLY）导出 cookies.txt，再把「Cookies」选成「cookie 文件」。"),
+    ("Unsupported URL",
+     "这个链接形态 yt-dlp 不支持。请打开视频页面，复制地址栏里"
+     "带 /video/ 或 BV 号的链接再试。"),
+    ("Sign in to confirm",
+     "需要登录态，请配置 cookies 后重试。"),
+    ("HTTP Error 403",
+     "被平台风控拦截，通常需要配置 cookies，或稍后重试。"),
+)
+
+
+def friendly_error(message):
+    """把 yt-dlp 的英文报错转成中文可执行提示；未匹配则原样返回。"""
+    if not message:
+        return message
+    for key, hint in _ERROR_HINTS:
+        if key.lower() in message.lower():
+            return f"{hint}\n（原始报错：{message}）"
+    return message
 
 
 def subprocess_env():
@@ -182,6 +278,8 @@ class DownloadTask:
         ffmpeg_path = find_ffmpeg()
         if not ffmpeg_path:
             self.log_cb("[提示] 未找到 ffmpeg，高清视频可能无法合并音视频\n")
+
+        url = prepare_url(url, self.log_cb)
 
         cmd = build_command(
             url, platform, quality, cookie_mode, cookie_browser,
@@ -232,7 +330,7 @@ class DownloadTask:
             return True, "下载完成"
         if self.stop_event and self.stop_event.is_set():
             return False, "已停止"
-        return False, last_error or f"yt-dlp 退出码 {code}"
+        return False, friendly_error(last_error) or f"yt-dlp 退出码 {code}"
 
 
 def check_environment():

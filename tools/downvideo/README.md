@@ -49,15 +49,22 @@ python video_downloader_gui.py
 
 ## Cookies（重要）
 
-B站 1080P 以上、抖音部分视频需要登录态，否则只能拿到低清或失败。两种做法：
+**抖音必须配 cookies**（不一定要登录，但需要浏览器里刷过抖音的新鲜 cookie），否则会报
+`Fresh cookies (not necessarily logged in) are needed`。B站 1080P 以上也需要登录态。
+两种做法：
 
 ### 方式 A：从浏览器导入（推荐）
 
-1. 先在 Edge/Chrome 里登录 B站 或抖音
+1. 先在 Edge/Chrome 里登录 B站 或抖音（至少打开过 douyin.com）
 2. 界面「Cookies」选「从浏览器导入」，右侧选对应浏览器
-3. Chrome/Edge 新版可能要求**完全关闭浏览器**才能读取 cookie
+3. **必须完全退出该浏览器**（Edge 默认开启后台常驻/启动加速，关窗口不算退出）：
+   任务管理器里结束所有 `msedge.exe`，否则会报
+   `Could not copy Chrome cookie database`
 
 对应 yt-dlp 参数：`--cookies-from-browser edge`
+
+> Chrome 127+ 启用了 App-Bound 加密，导入可能报 `Failed to decrypt with DPAPI`，
+> 此时请改用方式 B。
 
 ### 方式 B：cookie 文件
 
@@ -68,6 +75,19 @@ B站 1080P 以上、抖音部分视频需要登录态，否则只能拿到低清
 对应 yt-dlp 参数：`--cookies cookie.txt`
 
 > 手动找 B站 `SESSDATA`：登录 bilibili.com → F12 → Network → 刷新 → 任取请求 → Headers → Cookie 中复制 `SESSDATA=...`。
+
+### 抖音链接形态
+
+抖音网页版点开视频时地址栏是 `douyin.com/jingxuan?modal_id=123456` 这类形态，
+yt-dlp 只认 `/video/{id}`。工具会**自动转换**，直接粘贴原地址即可：
+
+```
+https://www.douyin.com/jingxuan?modal_id=7705827398658313512
+        ↓ 自动规范化
+https://www.douyin.com/video/7705827398658313512
+```
+
+分享短链 `v.douyin.com/xxx` 与 B站短链 `b23.tv/xxx` 也会自动跟随重定向解析。
 
 ## 保存结构
 
