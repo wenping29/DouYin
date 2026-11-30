@@ -25,14 +25,16 @@ from datetime import datetime
 
 import requests
 
+import config_store
+
 # 网易云歌单/搜索接口需要 Referer，否则可能被拒绝
-HEADERS = {
+BASE_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     ),
     "Referer": "https://music.163.com/",
-    "Cookie": "NMTID=0oOx1",
+    "Cookie": "NMTID=0oOx1",  # 无 token 时的基线；配置了 Cookie 会整体替换
 }
 
 DEFAULT_OUTPUT = "music_results.txt"
@@ -44,7 +46,12 @@ def http_get(url, params=None, retries=3):
     last_err = None
     for i in range(retries):
         try:
-            resp = requests.get(url, params=params, headers=HEADERS, timeout=15)
+            resp = requests.get(
+                url,
+                params=params,
+                headers=config_store.build_headers(BASE_HEADERS, "netease"),
+                timeout=15,
+            )
             resp.raise_for_status()
             return resp.json()
         except Exception as e:  # noqa: BLE001
@@ -58,7 +65,12 @@ def http_post(url, data=None, retries=3):
     last_err = None
     for i in range(retries):
         try:
-            resp = requests.post(url, data=data, headers=HEADERS, timeout=15)
+            resp = requests.post(
+                url,
+                data=data,
+                headers=config_store.build_headers(BASE_HEADERS, "netease"),
+                timeout=15,
+            )
             resp.raise_for_status()
             return resp.json()
         except Exception as e:  # noqa: BLE001

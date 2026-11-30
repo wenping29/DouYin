@@ -22,8 +22,10 @@ import time
 
 import requests
 
+import config_store
+
 # 外链接口对移动端 UA 更友好
-HEADERS = {
+BASE_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) "
         "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
@@ -66,13 +68,18 @@ def safe_filename(name, max_len=80):
     return name[:max_len] if name else "untitled"
 
 
-def get_audio_url(song_id):
+def get_audio_url(song_id, log=print):
     """用外链接口换取 mp3 直链；拿不到（VIP/下架）返回 None。"""
     url = f"https://music.163.com/song/media/outer/url?id={song_id}.mp3"
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=15, allow_redirects=False)
+        resp = requests.get(
+            url,
+            headers=config_store.build_headers(BASE_HEADERS, "netease"),
+            timeout=15,
+            allow_redirects=False,
+        )
     except requests.RequestException as e:
-        print(f"    查询直链出错: {e}")
+        log(f"    查询直链出错: {e}")
         return None
     loc = resp.headers.get("Location", "")
     # 302 到 m*.music.126.net 才是有效音频地址；跳回 music.163.com 或无跳转表示不可用
@@ -81,23 +88,28 @@ def get_audio_url(song_id):
     return None
 
 
-def download_song(song, out_dir):
+def download_song(song, out_dir, log=print):
     """下载单首歌，返回 (状态, 文件名)。状态: ok / skip / fail"""
     sid = song["id"]
     filename = safe_filename(f"{song['name']} - {song['artists']}") + ".mp3"
     out_path = os.path.join(out_dir, filename)
 
     if os.path.exists(out_path) and os.path.getsize(out_path) > 1024:
-        print(f"  已存在，跳过: {filename}")
+        log(f"  已存在，跳过: {filename}")
         return "skip", filename
 
-    audio_url = get_audio_url(sid)
+    audio_url = get_audio_url(sid, log=log)
     if not audio_url:
-        print(f"  无外链（VIP/版权受限），跳过: {song['name']} - {song['artists']}")
+        log(f"  无外链（VIP/版权受限），跳过: {song['name']} - {song['artists']}")
         return "fail", filename
 
     try:
-        with requests.get(audio_url, headers=HEADERS, timeout=60, stream=True) as resp:
+        with requests.get(
+            audio_url,
+            headers=config_store.build_headers(BASE_HEADERS, "netease"),
+            timeout=60,
+            stream=True,
+        ) as resp:
             resp.raise_for_status()
             ctype = resp.headers.get("Content-Type", "")
             tmp_path = out_path + ".part"
@@ -109,13 +121,13 @@ def download_song(song, out_dir):
             # 校验：正常 mp3 至少几百 KB；返回 HTML 说明链接失效
             if size < 100 * 1024 or "html" in ctype.lower():
                 os.remove(tmp_path)
-                print(f"  内容异常（{size} 字节），跳过: {song['name']}")
+                log(f"  内容异常（{size} 字节），跳过: {song['name']}")
                 return "fail", filename
             os.replace(tmp_path, out_path)
-            print(f"  完成: {filename} ({size / 1024 / 1024:.1f} MB)")
+            log(f"  完成: {filename} ({size / 1024 / 1024:.1f} MB)")
             return "ok", filename
     except requests.RequestException as e:
-        print(f"  下载失败: {song['name']} -> {e}")
+        log(f"  下载失败: {song['name']} -> {e}")
         return "fail", filename
 
 

@@ -37,6 +37,7 @@ app/*.iml
 Thumbs.db
 *.log
 *.mp3
+__pycache__/
 
 **/node_modules/
 **/dist/

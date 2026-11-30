@@ -1,0 +1,11 @@
+# 登录凭证，严禁提交
+config.json
+config.json.tmp
+
+# 运行时产物
+downloads/
+music_results.txt
+
+# Python
+__pycache__/
+*.pyc
