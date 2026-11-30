@@ -147,6 +147,19 @@ def parse_progress_line(line):
     }
 
 
+def subprocess_env():
+    """构造子进程环境变量。
+
+    Windows 下子进程 stdout 被重定向到管道时，默认按系统代码页（cp936/GBK）
+    输出；而本模块按 UTF-8 解码，会导致中文变成 '�' 乱码。
+    显式要求子进程用 UTF-8 输出，保证两端编码一致。
+    """
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["PYTHONUTF8"] = "1"
+    return env
+
+
 class DownloadTask:
     """一次下载任务。通过 log_cb / progress_cb 回调输出，poll 检查停止。"""
 
@@ -189,6 +202,7 @@ class DownloadTask:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                env=subprocess_env(),
                 creationflags=creationflags,
             )
         except Exception as exc:
@@ -227,7 +241,8 @@ def check_environment():
     try:
         out = subprocess.run(
             [sys.executable, "-m", "yt_dlp", "--version"],
-            capture_output=True, text=True, timeout=20,
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace", env=subprocess_env(), timeout=20,
         )
         if out.returncode == 0:
             yt_ok, version = True, out.stdout.strip()
