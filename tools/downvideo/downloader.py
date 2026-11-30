@@ -105,6 +105,10 @@ def build_command(url, platform, quality, cookie_mode, cookie_browser,
         "--socket-timeout", "30",        # 单连接 30s 无数据则重连，避免卡死
         "--no-playlist" if not playlist else "--yes-playlist",
         "--merge-output-format", "mp4",
+        # 优先 H.264(avc1)：B站默认最高画质会给 AV1(av01)，部分播放器（含
+        # Windows 自带播放器、旧版剪辑软件）无法解码。优先 h264 保证兼容性，
+        # 无 h264 时才回退其它编码。
+        "-S", "vcodec:h264,res,br",
         "-f", fmt,
         "-o", outtmpl,
     ]
