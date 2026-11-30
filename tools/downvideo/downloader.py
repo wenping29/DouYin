@@ -99,6 +99,10 @@ def build_command(url, platform, quality, cookie_mode, cookie_browser,
         "--progress",
         "--progress-template", template,
         "--no-warnings",
+        "--continue",                    # 断点续传：中断后重跑可接着下
+        "--retries", "10",               # 分片失败自动重试
+        "--fragment-retries", "10",      # DASH/HLS 分片重试
+        "--socket-timeout", "30",        # 单连接 30s 无数据则重连，避免卡死
         "--no-playlist" if not playlist else "--yes-playlist",
         "--merge-output-format", "mp4",
         "-f", fmt,
