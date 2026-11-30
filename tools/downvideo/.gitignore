@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+downloads/
+bin/_ffmpeg.zip
+bin/ffmpeg.exe
+bin/ffprobe.exe

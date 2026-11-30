@@ -1,0 +1,106 @@
+# 视频下载工具（downvideo）
+
+基于 **yt-dlp** 的图形界面视频下载器，聚焦 **B站** 与 **抖音**。支持粘贴分享链接批量下载、清晰度选择、cookies 登录态、进度显示与一键打开目录。
+
+> 仅用于下载你有权保存的公开视频，请遵守平台服务条款与版权法规。
+
+## 环境
+
+| 依赖 | 状态 | 说明 |
+| --- | --- | --- |
+| Python 3.8+ | 必需 | 需带 tkinter（官方安装包默认勾选 tcl/Tk） |
+| yt-dlp | 必需 | `pip install yt-dlp` |
+| ffmpeg | 高清必需 | 工具 `bin/` 下已放便携版；也支持系统 PATH |
+
+> 本机注意：WorkBuddy 内置 Python 3.13 没有 tkinter；系统 Python 3.14（`D:\promgram\python314`）已装 tkinter 与 yt-dlp。
+> `run_gui.bat` 会自动探测并优先使用可用的解释器，无需手动指定。
+
+检查环境：
+
+```powershell
+py -3.14 -m yt_dlp --version
+py -3.14 -m yt_dlp --list-extractors | findstr /i "BiliBili Douyin"
+```
+
+## 启动
+
+双击 `run_gui.bat`，或在本目录运行：
+
+```powershell
+python video_downloader_gui.py
+```
+
+窗口顶部状态条会显示 yt-dlp 版本与 ffmpeg 路径。
+
+## 界面操作
+
+1. 在「下载设置」里选清晰度、cookies 方式、保存目录
+2. 把视频链接粘贴到输入框，**每行一条**（支持 `bilibili.com`、`b23.tv`、`douyin.com`、抖音分享短链）
+3. 点「添加到列表」，工具自动识别平台
+4. 点「下载全部」，或选中若干行后点「下载选中」（也可双击某行下载该条）
+5. 下载中可点「停止」，当前文件完成后退出
+
+## Cookies（重要）
+
+B站 1080P 以上、抖音部分视频需要登录态，否则只能拿到低清或失败。两种做法：
+
+### 方式 A：从浏览器导入（推荐）
+
+1. 先在 Edge/Chrome 里登录 B站 或抖音
+2. 界面「Cookies」选「从浏览器导入」，右侧选对应浏览器
+3. Chrome/Edge 新版可能要求**完全关闭浏览器**才能读取 cookie
+
+对应 yt-dlp 参数：`--cookies-from-browser edge`
+
+### 方式 B：cookie 文件
+
+1. 安装浏览器扩展 **Get cookies.txt LOCALLY**
+2. 登录目标站点后，点扩展 → 导出当前站点 cookies（Netscape 格式）
+3. 界面「Cookies」选「cookie 文件」→ 点「选择文件...」
+
+对应 yt-dlp 参数：`--cookies cookie.txt`
+
+> 手动找 B站 `SESSDATA`：登录 bilibili.com → F12 → Network → 刷新 → 任取请求 → Headers → Cookie 中复制 `SESSDATA=...`。
+
+## 保存结构
+
+```
+downloads/
+  B站/
+    视频标题 [BV1xx411c7mD].mp4
+  抖音/
+    视频标题 [7234xxxxxxxx].mp4
+```
+
+文件名含标题和 ID，避免重名覆盖；按平台分目录，不混放。
+
+## 参数说明
+
+| 选项 | 作用 |
+| --- | --- |
+| 清晰度 | 最高画质 / 1080P / 720P / 480P / 360P，优先分离流合并，回退单文件 |
+| 下载整个播放列表 | 关：只下当前视频（`--no-playlist`）；开：下载合集（`--yes-playlist`） |
+| Cookies | 决定是否带登录态请求 |
+| 保存目录 | 默认 `tools/downvideo/downloads`，可改 |
+
+## 文件说明
+
+| 文件 | 作用 |
+| --- | --- |
+| `video_downloader_gui.py` | GUI 主程序 |
+| `downloader.py` | yt-dlp 封装：平台识别、参数组装、进度解析、停止控制 |
+| `run_gui.bat` | Windows 双击启动 |
+| `bin/ffmpeg.exe` | 内置便携版 ffmpeg（用于音视频合并，体积较大不入库） |
+
+## 迁移到新机器
+
+`bin/ffmpeg.exe` 体积约 80MB，未纳入 git。新机器可执行：
+
+```powershell
+mkdir -p bin
+curl -L -o bin/_ffmpeg.zip "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+python -c "import zipfile,os; z=zipfile.ZipFile(r'bin/_ffmpeg.zip'); [open(os.path.join('bin',os.path.basename(n)),'wb').write(z.read(n)) for n in z.namelist() if os.path.basename(n) in ('ffmpeg.exe','ffprobe.exe')]"
+del bin\_ffmpeg.zip
+```
+
+或直接安装系统 ffmpeg 并加入 PATH，工具会自动检测。
